@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
-      xmlns:http="http://www.mulesoft.org/schema/mule/http"
-      xmlns:jde-orchestrator="http://www.mulesoft.org/schema/mule/jde-orchestrator"
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:jde="http://www.mulesoft.org/schema/mule/jd-edwards-enterprise-one"
       xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
                           http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
-                          http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
-                          http://www.mulesoft.org/schema/mule/jde-orchestrator http://www.mulesoft.org/schema/mule/jde-orchestrator/current/mule-jde-orchestrator.xsd">
+                          http://www.mulesoft.org/schema/mule/jd-edwards-enterprise-one http://www.mulesoft.org/schema/mule/jd-edwards-enterprise-one/current/mule-jd-edwards-enterprise-one.xsd">
 
     <!-- Configuration Properties -->
     <configuration-properties file="config.properties" />
@@ -19,64 +17,39 @@
     </http:listener-config>
 
     <!-- JDE Orchestrator Configuration -->
-    <jde-orchestrator:config name="JDE_Orchestrator_Config" doc:name="JDE Orchestrator Config">
-        <jde-orchestrator:connection host="${jde.host}" port="${jde.port}" 
-                                   username="${jde.username}" password="${jde.password}"
-                                   basePath="${jde.basePath}" />
-    </jde-orchestrator:config>
+    <jde:config name="JDE_Config" doc:name="JDE Config"
+               property_host="${jde.host}" 
+               property_port="${jde.port}"
+               property_protocol="${jde.protocol}"
+               property_basePath="${jde.basePath}"
+               property_username="${jde.username}"
+               property_password="${jde.password}" />
 
-    <!-- Main Flow -->
-    <flow name="jde-orchestrator-flow" doc:id="jde-orchestrator-flow">
+    <!-- Main Flow - CE Compatible Version -->
+    <flow name="jde-orchestrator-flow-ce" doc:id="jde-orchestrator-flow-ce">
         <http:listener doc:name="HTTP Listener" 
                       config-ref="HTTP_Listener_config" 
                       path="/orchestrator/P01012_Adresss_Orchestration"/>
         
-        <!-- Basic Transform (Passthrough) -->
-        <ee:transform doc:name="Basic Transform">
-            <ee:message>
-                <ee:set-payload><![CDATA[%dw 2.0
-output application/json
----
-payload default {}]]></ee:set-payload>
-            </ee:message>
-        </ee:transform>
+        <logger level="INFO" doc:name="Log Request" message="Received request: #[payload]"/>
 
-        <!-- JDE Orchestrator Call -->
-        <jde-orchestrator:invoke doc:name="Call JDE Orchestrator" 
-                               config-ref="JDE_Orchestrator_Config"
-                               operation="P01012_Adresss_Orchestration">
-            <jde-orchestrator:content><![CDATA[#[payload]]]></jde-orchestrator:content>
-        </jde-orchestrator:invoke>
+        <!-- JDE P01012 Address Orchestration Call -->
+        <jde:postp01012-adresss-orchestration doc:name="Call P01012 Address Orchestration" 
+                                             config-ref="JDE_Config">
+            <jde:postp01012-adresss-orchestration-request-data><![CDATA[#[payload]]]></jde:postp01012-adresss-orchestration-request-data>
+        </jde:postp01012-adresss-orchestration>
 
-        <!-- Extract Rowset from Response -->
-        <ee:transform doc:name="Extract Rowset">
-            <ee:message>
-                <ee:set-payload><![CDATA[%dw 2.0
-output application/json
----
-if (payload.ServiceRequest1.forms[0].fs_P01012_W01012B.data.gridData.rowset != null)
-    payload.ServiceRequest1.forms[0].fs_P01012_W01012B.data.gridData.rowset
-else
-    []]]></ee:set-payload>
-            </ee:message>
-        </ee:transform>
+        <logger level="INFO" doc:name="Log Response" message="JDE Response: #[payload]"/>
+
+        <!-- Set response headers -->
+        <set-payload value="#[payload]" doc:name="Pass Through Response" mimeType="application/json"/>
 
         <!-- Error Handling -->
         <error-handler>
             <on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate">
-                <ee:transform doc:name="Error Response">
-                    <ee:message>
-                        <ee:set-payload><![CDATA[%dw 2.0
-output application/json
----
-{
-    "error": true,
-    "message": error.description default "An error occurred while calling JDE Orchestrator",
-    "timestamp": now()
-}]]></ee:set-payload>
-                    </ee:message>
-                </ee:transform>
+                <set-payload value='{"error": true, "message": "Error calling JDE Orchestrator"}' doc:name="Error Response" mimeType="application/json"/>
             </on-error-propagate>
         </error-handler>
     </flow>
 </mule>
+

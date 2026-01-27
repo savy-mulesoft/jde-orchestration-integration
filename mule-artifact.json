@@ -1,0 +1,10 @@
+{
+  "name": "jde-orchestrator-integration",
+  "minMuleVersion": "4.4.0",
+  "classLoaderModelLoaderDescriptor": {
+    "id": "mule",
+    "attributes": {
+      "exportedResources": []
+    }
+  }
+}
